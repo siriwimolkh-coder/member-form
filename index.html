@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>สมัครสมาชิก</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; min-height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Sarabun", sans-serif;
+    background: linear-gradient(180deg, #06c755 0%, #06c755 220px, #f6f8f7 220px);
+  }
+  .header { text-align: center; padding: 36px 20px 20px; color: #fff; }
+  .header h2 { margin: 0; font-size: 24px; font-weight: 700; }
+  .header p { margin: 6px 0 0; font-size: 14px; opacity: 0.9; }
+  .card {
+    background: #fff; margin: 0 16px; border-radius: 18px; padding: 24px 20px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.08); position: relative; top: -40px;
+  }
+  label { display: block; font-size: 13px; font-weight: 600; color: #444; margin-top: 16px; }
+  label:first-child { margin-top: 0; }
+  input, select {
+    width: 100%; padding: 13px 14px; margin-top: 6px; font-size: 16px;
+    border: 1.5px solid #e2e5e2; border-radius: 12px; background: #fafbfa;
+    outline: none; transition: border-color .15s;
+  }
+  input:focus, select:focus { border-color: #06c755; background: #fff; }
+  select {
+    appearance: none;
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23888"><path d="M7 10l5 5 5-5z"/></svg>');
+    background-repeat: no-repeat; background-position: right 14px center;
+  }
+  button {
+    width: 100%; margin-top: 26px; padding: 15px; background: #06c755; color: #fff;
+    border: none; border-radius: 12px; font-size: 16px; font-weight: 700;
+    box-shadow: 0 4px 12px rgba(6,199,85,0.35);
+  }
+  button:active { transform: scale(0.98); }
+  button:disabled { background: #b8e6c8; box-shadow: none; }
+  #status { text-align: center; margin-top: 14px; font-size: 13px; color: #888; min-height: 18px; }
+  #status.error { color: #e0483e; font-weight: 600; }
+  #retryBtn {
+    display: none; margin-top: 10px; background: #fff; color: #06c755;
+    border: 1.5px solid #06c755; box-shadow: none; font-size: 14px; padding: 10px;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h2>สมัครสมาชิก</h2>
+  <p>กรอกข้อมูลเพื่อรับสิทธิประโยชน์สมาชิก</p>
+</div>
+
+<div class="card">
+  <form id="memberForm">
+    <label>ชื่อ-นามสกุล / ชื่อร้าน</label>
+    <input type="text" id="fldName" placeholder="เช่น ร้านอาหารบ้านสวน" required>
+
+    <label>ประเภทลูกค้า</label>
+    <select id="fldType">
+      <option value="ร้านค้าปลีก">ร้านค้าปลีก</option>
+      <option value="ร้านค้าส่ง">ร้านค้าส่ง</option>
+      <option value="ลูกค้าทั่วไป">ลูกค้าทั่วไป</option>
+    </select>
+
+    <label>ที่อยู่จัดส่ง</label>
+    <input type="text" id="fldAddress" placeholder="ที่อยู่สำหรับจัดส่งสินค้า" required>
+
+    <label>เบอร์โทรศัพท์</label>
+    <input type="tel" id="fldPhone" placeholder="08xxxxxxxx" required>
+
+    <button type="submit" id="submitBtn">สมัครสมาชิก</button>
+    <div id="status"></div>
+    <button type="button" id="retryBtn">ลองเชื่อมต่อ LINE ใหม่</button>
+  </form>
+</div>
+
+<script>
+  // ===== แก้ 2 ค่านี้ =====
+  var LIFF_ID = "2011068897-xn7n7Df4";
+  var WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyCjRT57oTbRgID67SAslRFV-l0UpfBvxN3MbewX5kUlAzKUoaWi8L5ubSXhogibPCr/exec";
+  // ========================
+
+  var userId = null;
+  var statusEl = document.getElementById('status');
+  var btn = document.getElementById('submitBtn');
+  var retryBtn = document.getElementById('retryBtn');
+  var connectTimer = null;
+
+  function setStatus(msg, isError) {
+    statusEl.textContent = msg;
+    statusEl.className = isError ? 'error' : '';
+  }
+
+  function connectLine() {
+    retryBtn.style.display = 'none';
+    setStatus('กำลังเชื่อมต่อ LINE...');
+
+    connectTimer = setTimeout(function() {
+      setStatus('เชื่อมต่อ LINE ช้ากว่าปกติ กรุณาลองใหม่', true);
+      retryBtn.style.display = 'block';
+    }, 8000);
+
+    liff.init({ liffId: LIFF_ID }).then(function() {
+      if (!liff.isLoggedIn()) { liff.login(); return null; }
+      return liff.getProfile();
+    }).then(function(profile) {
+      clearTimeout(connectTimer);
+      if (!profile) return;
+      userId = profile.userId;
+      setStatus('');
+      loadExistingData();
+    }).catch(function(err) {
+      clearTimeout(connectTimer);
+      setStatus('เชื่อมต่อ LINE ไม่สำเร็จ: ' + err.message, true);
+      retryBtn.style.display = 'block';
+    });
+  }
+
+  function loadExistingData() {
+    fetch(WEB_APP_URL + '?action=checkMember&userId=' + encodeURIComponent(userId))
+      .then(function(res) { return res.json(); })
+      .then(function(json) {
+        if (json.success && json.data) {
+          document.getElementById('fldName').value = json.data.name || '';
+          document.getElementById('fldType').value = json.data.type || 'ลูกค้าทั่วไป';
+          document.getElementById('fldAddress').value = json.data.address || '';
+          document.getElementById('fldPhone').value = json.data.phone || '';
+          if (json.data.status === 'สมัครแล้ว') {
+            setStatus('คุณเคยสมัครแล้ว แก้ไขข้อมูลได้ด้านล่าง');
+          }
+        }
+      })
+      .catch(function() { /* ไม่เป็นไร ถ้าโหลดข้อมูลเดิมไม่ได้ ก็แค่กรอกใหม่ */ });
+  }
+
+  retryBtn.addEventListener('click', connectLine);
+  connectLine();
+
+  document.getElementById('memberForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+
+    if (!userId) {
+      setStatus('กำลังเชื่อมต่อ LINE กรุณารอสักครู่แล้วลองใหม่', true);
+      return;
+    }
+
+    var data = {
+      userId: userId,
+      name: document.getElementById('fldName').value,
+      type: document.getElementById('fldType').value,
+      address: document.getElementById('fldAddress').value,
+      phone: document.getElementById('fldPhone').value
+    };
+
+    btn.disabled = true;
+    btn.textContent = 'กำลังบันทึก...';
+    setStatus('');
+
+    fetch(WEB_APP_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // สำคัญ: ใช้ text/plain กัน preflight CORS พัง
+      body: JSON.stringify({ action: 'saveMember', data: data })
+    })
+      .then(function(res) { return res.json(); })
+      .then(function(json) {
+        if (!json.success) throw new Error(json.error || 'ไม่ทราบสาเหตุ');
+        btn.textContent = 'สมัครสำเร็จ ✓';
+        setStatus('บันทึกข้อมูลเรียบร้อย กำลังปิดหน้าต่าง...');
+        setTimeout(function() {
+          if (liff.isInClient()) { liff.closeWindow(); }
+        }, 1200);
+      })
+      .catch(function(err) {
+        btn.disabled = false;
+        btn.textContent = 'สมัครสมาชิก';
+        setStatus('เกิดข้อผิดพลาด: ' + err.message, true);
+      });
+  });
+</script>
+
+</body>
+</html>
